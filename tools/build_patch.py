@@ -107,6 +107,11 @@ def build_patch(
     strict_complete: bool = False,
 ) -> dict[str, Any]:
     dist = out_dir or (workspace / "dist")
+    if dist.resolve().name.lower() == "dist_smoke":
+        raise ValueError(
+            "Refusing to build into 'dist_smoke': that name is reserved for partial "
+            "smoke-test artifacts and must never be installed. Build into 'dist' instead."
+        )
     dist.mkdir(parents=True, exist_ok=True)
     font_path = workspace / "assets" / "fonts" / font_file
     if not font_path.exists():
@@ -165,6 +170,45 @@ def build_patch(
             continue
         shutil.copy2(ttf, fonts_dst / ttf.name)
         copied_fonts.append(ttf.name)
+
+    # Self-describing manifest shipped inside dist/ so tools/install_patch.py can
+    # prove a dist folder is the complete patch (exact entry counts + SHA-256)
+    # and reject partial/smoke artifacts even after being renamed or extracted
+    # elsewhere. The installer validates against this and does not copy it over.
+    import hashlib as _hashlib
+
+    def _sha(p: pathlib.Path) -> str:
+        return _hashlib.sha256(p.read_bytes()).hexdigest()
+
+    manifest = {
+        "format": 1,
+        "overlay": {
+            "file": "yureaka_en.dat",
+            "entries": int(inject_rep["output_overlay"]["entries"]),
+            "size": int(inject_rep["output_overlay"]["size"]),
+            "sha256": inject_rep["output_overlay"]["sha256"],
+        },
+        "csv_pac": (
+            {"file": "csv.pac", "entries": int(csv_info["entries"]),
+             "size": int(csv_info["size"]), "sha256": csv_info["sha256"]}
+            if csv_info else None
+        ),
+        "patch_pac": (
+            {"file": "patch.pac", "entries": int(patch_pac_info["entries"]),
+             "size": int(patch_pac_info["size"]), "sha256": patch_pac_info["sha256"]}
+            if patch_pac_info else None
+        ),
+        "version_dll": {
+            "file": "version.dll",
+            "size": (dist / "version.dll").stat().st_size,
+            "sha256": _sha(dist / "version.dll"),
+        },
+        "files": ["version.dll", "yureaka_en.dat", "yureaka_en.ini", "csv.pac", "patch.pac"],
+        "fonts": copied_fonts,
+    }
+    (dist / "patch_manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
 
     report = {
         "ok": True,

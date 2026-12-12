@@ -52,9 +52,21 @@ Complete English translation patch, runtime engine hook, and asset localization 
 
 ## Installing the Built Patch
 
-1. In your **紅月ゆれる恋あかり** installation folder, back up your original `csv.pac` and `patch.pac`. Keep your original `data.pac` untouched.
-2. Copy everything inside `dist/` (`version.dll`, `yureaka_en.ini`, `yureaka_en.dat`, `csv.pac`, `patch.pac`, and `en_fonts/`) into the game folder, overwriting `csv.pac` and `patch.pac`.
-3. Launch `yureaka.exe` normally.
+Use the verified installer — it is the only supported install path:
+
+```powershell
+python tools/install_patch.py --game-dir "D:\Path\To\紅月ゆれる恋あかり"
+```
+
+The installer refuses partial installs instead of producing the classic half-installed state (English TIPS/interface but Japanese main text):
+
+- Validates `dist/` before touching the game folder: all files present, `yureaka_en.dat` parses as the complete 47,317-entry overlay matching `dist/patch_manifest.json` hashes/counts, `version.dll` is x86, `csv.pac`/`patch.pac` contain the expected members, and `yureaka_en.ini` enables the text overlay. A `dist_smoke` folder (partial smoke-test artifact) is refused by name and by entry count, even if renamed; `tools/build_patch.py` likewise refuses to build into any `dist_smoke` directory.
+- Validates the clean game copy: `yureaka.exe` must be the x86 build whose TEXT.DAT-reader prologue the hook expects, and every overlay offset must land on a real entry boundary in that copy's `data.pac` TEXT.DAT.
+- Backs up overwritten files to `patch_backup_<timestamp>/` in the game folder, installs `version.dll`, `yureaka_en.ini`, `yureaka_en.dat`, `csv.pac`, `patch.pac`, and `en_fonts/` beside `yureaka.exe` (original `data.pac` is never touched), then re-hashes everything and re-parses the installed overlay/PACs to prove the install is complete. Add `--dry-run` to validate without changing anything.
+
+Manual copying is not recommended: copying only `csv.pac`/`patch.pac` leaves main dialogue Japanese, because main text ships only in `yureaka_en.dat` and reaches the game solely through the `version.dll` hook. Never install any `dist_smoke` folder.
+
+Launch `yureaka.exe` normally afterwards.
 
 ### Changing the Font
 Edit `yureaka_en.ini` next to `yureaka.exe` to switch between the bundled Google Fonts (`Barlow Semi Condensed Medium`, `Fira Sans Condensed`, `Encode Sans Semi Condensed`) or adjust `CharSpacingDelta` / `SpaceWidthPercent`.
@@ -72,7 +84,8 @@ Edit `yureaka_en.ini` next to `yureaka.exe` to switch between the bundled Google
 | `tools/qa_lint.py` | Strict QA linter validating tags, CP932 encodability, and formatting across all script JSONs |
 | `tools/render_tips.py` | Renders all 210 English TIPS `.PGD` cards (Big + Small) |
 | `tools/render_ui.py` | Renders 111 localized `system.pac` UI `.PGD` graphics |
-| `tools/build_patch.py` | End-to-end builder assembling `dist/` (`yureaka_en.dat`, `csv.pac`, `patch.pac`, `version.dll`, `yureaka_en.ini`, `en_fonts/`) |
+| `tools/build_patch.py` | End-to-end builder assembling `dist/` (`yureaka_en.dat`, `csv.pac`, `patch.pac`, `version.dll`, `yureaka_en.ini`, `en_fonts/`, `patch_manifest.json`); refuses to build into `dist_smoke` |
+| `tools/install_patch.py` | Verified installer: validates the full dist (rejects `dist_smoke`/partial overlays) and the target `yureaka.exe`/`data.pac`, backs up, installs, and re-verifies hashes |
 | `tools/extract_glossary.py`, `tools/build_glossary.py` | Glossary extraction & VNDB v28712 term builder |
 | `hook/` | x86 `version.dll` C++ proxy hook (`version_proxy.cpp`, `version.def`, `build.bat`, `yureaka_en.ini`) |
 | `assets/fonts/` | Bundled OFL Google Fonts TTFs |
